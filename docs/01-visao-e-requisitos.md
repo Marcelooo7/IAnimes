@@ -8,8 +8,8 @@ Hospedar produções de animes feitos com IA e facilitar para quem quer criar e 
 | Ação | Visitante | Usuário | Criador |
 |---|:-:|:-:|:-:|
 | Assistir e buscar | ✅ | ✅ | ✅ |
-| Curtir e comentar | ❌ | ✅ | ✅ |
-| Seguir canais e apoiar | a definir | ✅ | ✅ |
+| Curtir e comentar | ✅ | ✅ | ✅ |
+| Seguir canais | ❌ | ✅ | ✅ |
 | Publicar no próprio canal | ❌ | ❌ | ✅ |
 
 ## Primeira versão
