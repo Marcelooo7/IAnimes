@@ -7,8 +7,10 @@ pintarLogin=()=>{pintar0();botao.hidden=!ehCriador();document.body.classList.tog
 const meu=()=>ler('meucanal')[conta.email]||{nome:'',desc:''};
 function meuCanal(){
 const d=meu();
-app.innerHTML=`<h1>Meu canal</h1><section class="pf-box" id="mc"><label>Nome do canal<input id="mc-nome" maxlength="40" value="${esc(d.nome).replace(/"/g,'&quot;')}"></label><label>Descrição<textarea id="mc-desc" maxlength="200" rows="3">${esc(d.desc)}</textarea></label><button class="main" id="mc-ok">Salvar</button> <span id="mc-aviso" role="status"></span></section><div class="row"><a class="btn" href="#postar">Postar vídeo</a></div>`;
-el_('mc-ok').onclick=()=>{const t=ler('meucanal');t[conta.email]={nome:el_('mc-nome').value.trim(),desc:el_('mc-desc').value.trim()};gravar('meucanal',t);el_('mc-aviso').textContent='Salvo.'};
+app.innerHTML=`<h1>Meu canal</h1><div class="meu-av mold-${perfil.moldura||''}">${perfil.foto?`<img src="${perfil.foto}" alt="Seu avatar">`:''}</div><p><a href="#perfil"><u>Trocar avatar (aceita GIF) e moldura no perfil</u></a></p><section class="pf-box" id="mc"><label>Nome do canal<input id="mc-nome" maxlength="40" value="${esc(d.nome).replace(/"/g,'&quot;')}"></label><label>Descrição<textarea id="mc-desc" maxlength="200" rows="3">${esc(d.desc)}</textarea></label><label>Link de apoio único (Mercado Pago)<input id="mc-uma" type="url" value="${esc(d.uma||'').replace(/"/g,'&quot;')}"></label><label>Link de apoio mensal (opcional)<input id="mc-mes" type="url" value="${esc(d.mes||'').replace(/"/g,'&quot;')}"></label><button class="main" id="mc-ok">Salvar</button> <span id="mc-aviso" role="status"></span></section><div class="row"><a class="btn" href="#postar">Postar vídeo</a></div>`;
+el_('mc-ok').onclick=()=>{const [uma,mes]=['mc-uma','mc-mes'].map(i=>el_(i).value.trim());
+if([uma,mes].some(u=>u&&!/^https:\/\/(mpago\.la|link\.mercadopago\.com\.br|(www\.)?mercadopago\.com\.br)\//.test(u))){el_('mc-aviso').textContent='Use um link do Mercado Pago (https).';return}
+const t=ler('meucanal');t[conta.email]={nome:el_('mc-nome').value.trim(),desc:el_('mc-desc').value.trim(),uma,mes};gravar('meucanal',t);el_('mc-aviso').textContent='Salvo.'};
 }
 function painel(){
 const c=CANAIS[0],l=SERIES.filter(s=>canalDe(s)===c).sort((a,b)=>nLikes(b)-nLikes(a)),max=Math.max(1,...l.map(nLikes));
@@ -23,3 +25,4 @@ if(ehCriador())return tela();
 app.innerHTML='<h1>Área do criador</h1><p class="mut">Entre com uma conta de criador.</p><button class="main" id="ec">Entrar como criador</button>';el_('ec').onclick=()=>abrirLogin('criador')};
 pintarLogin();if(telas[location.hash])render();
 })();
+

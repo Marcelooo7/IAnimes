@@ -5,7 +5,17 @@ let REAL=null;
 const ler=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return {}}};let gravar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const curt=ler('curt'),com=ler('com'),semana=t=>Date.now()-t<6048e5;
 const esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+// GIFs são grandes demais para o localStorage: ficam no IndexedDB do navegador
+const bancoGif=(modo,acao)=>new Promise((ok,falha)=>{const p=indexedDB.open('ianimes',1);p.onupgradeneeded=()=>p.result.createObjectStore('gifs');p.onerror=falha;
+p.onsuccess=()=>{const t=p.result.transaction('gifs',modo),r=acao(t.objectStore('gifs'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=falha}});
+const gravar0=gravar;
+gravar=(k,v)=>{if(k!=='perfil')return gravar0(k,v);const c={...v};
+for(const n of ['foto','pagina'])if(c[n]?.startsWith('data:image/gif')){const dado=c[n];c[n]='idb';bancoGif('readwrite',s=>s.put(dado,n)).catch(()=>avisar('Não deu para guardar o GIF: ele vale só até recarregar a página.'))}
+gravar0(k,c)};
 const perfil=ler('perfil'),insc=ler('insc');
+addEventListener('load',()=>{
+for(const n of ['foto','pagina'])if(perfil[n]==='idb')bancoGif('readonly',s=>s.get(n)).then(d=>{if(perfil[n]!=='idb')return;if(d)perfil[n]=d;else delete perfil[n];if(location.hash!=='#feed')render()}).catch(()=>{});
+});
 // Aparência: modo claro/escuro e cores escolhidas pela pessoa (salvas neste navegador)
 const tema=ler('tema'),raizT=document.documentElement;
 const PRONTOS=[['Aurora','#c084fc','#160f2e'],['Sakura','#e8467c','#fff0f5'],['Neon','#39ff88','#050807'],['Oceano','#38bdf8','#06182c'],['Pôr do sol','#ff7a45','#2a1118'],['Menta','#0f9d7a','#effaf5']];
@@ -56,7 +66,7 @@ el_('lcriar').hidden=novo;document.querySelector('.rapido').hidden=novo;
 el_('lesqueci').textContent=novo?'Voltar ao login':'Esqueci minha senha';
 }
 function abrirLogin(tipo){modoSenha(false);if(tipo)tipoLogin=tipo;el_('lerro').textContent='';pintarLogin();if(!el_('dlogin').open)el_('dlogin').showModal()}
-function logado(){if(conta)return true;abrirLogin('usuario');el_('lerro').textContent='Entre ou crie uma conta para curtir e comentar.';return false}
+function logado(){if(conta)return true;abrirLogin('usuario');el_('lerro').textContent='Entre ou crie uma conta para continuar.';return false}
 function entrarComo(nova){conta=nova;gravar('sessao',nova||{});pintarLogin();el_('dlogin').close();if(location.hash!=='#feed')render()}
 document.querySelectorAll('[data-tipo]').forEach(b=>b.onclick=()=>{tipoLogin=b.dataset.tipo;el_('lerro').textContent='';pintarLogin()});
 // Acesso rápido (simulado). Para ser real, cada serviço exige registro do site como aplicativo e um servidor
@@ -145,20 +155,27 @@ io.observe(document.getElementById('fim'));
 };
 cq.value=cBusca;cg.value=cGen;cq.oninput=()=>{cBusca=cq.value;mostrar()};cg.onchange=()=>{cGen=cg.value;mostrar()};mostrar();
 }
-const nLikes=s=>REAL?REAL.n(s.id,'likes'):s.likes+(semana(curt[s.id]||0)?1:0),nComs=s=>REAL?REAL.n(s.id,'coms'):s.coms+(com[s.id]||[]).filter(c=>semana(c.t)).length;
+const nLikes=s=>REAL?REAL.n(s.id,'likes'):s.likes+(semana(curt[s.id]||0)?1:0),nComs=s=>REAL?REAL.n(s.id,'coms'):s.coms+(com[s.id]||[]).flatMap(c=>[c,...(c.r||[])]).filter(c=>semana(c.t)).length;
 const ranking=(titulo,valor,unidade)=>`<section><h2>${titulo}</h2><ol>${[...SERIES].sort((a,b)=>valor(b)-valor(a)).slice(0,5).map((s,i)=>`<li><a href="#serie-${s.id}"><span class="pos">${i+1}º</span><span class="mini-capa" style="background-image:${fundo(s).replace(/"/g,'')}"></span><span><b>${s.titulo}</b><small class="mut">${valor(s).toLocaleString('pt-BR')} ${unidade}</small></span></a></li>`).join('')}</ol></section>`;
 const app=document.getElementById('app');
-// Apoio ao criador. Cole aqui os links criados na sua conta do Mercado Pago (valor definido por quem paga).
-const LINKS={uma:'',mes:''};
+// Apoio ao IAnimes: cole aqui o SEU link do Mercado Pago. Cada criador cadastra o próprio link em "Meu canal".
+const LINK_IANIMES='';
+let aAlvo={};
 let aFreq='uma';
 function marcar(){
 dapoio.querySelectorAll('[data-freq]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.freq===aFreq));
-const url=LINKS[aFreq];apagar.hidden=!url;if(url)apagar.href=url;
-ainfo.textContent=url?'O valor e os dados do cartão são preenchidos na página segura do Mercado Pago, que abre em outra aba.':'O pagamento ainda não foi ativado neste site.';
+const url=aAlvo.links?.[aFreq];apagar.hidden=!url;if(url)apagar.href=url;
+ainfo.textContent=url?'O valor e os dados do cartão são preenchidos na página segura do Mercado Pago, que abre em outra aba.':aAlvo.site?'O apoio ao IAnimes ainda não foi ativado.':'Este criador ainda não ativou essa forma de apoio.';
+ataxa.textContent=aAlvo.site?'O valor vai para o IAnimes e ajuda a manter o site.':'Lançamento: por tempo limitado, o IAnimes cobra 0%. O valor vai direto para o criador, descontadas as taxas do Mercado Pago. Depois, a plataforma poderá cobrar 10%, com aviso prévio.';
 }
-function abrirApoio(c){if(!logado())return;aFreq='uma';tapoio.textContent='Apoiar '+c.nome;marcar();dapoio.showModal()}
+function abrirApoio(c){if(!c.site&&!logado())return;aAlvo=c;aFreq='uma';tapoio.textContent='Apoiar '+(c.site?'o IAnimes':c.nome);dapoio.querySelector('.tipos').hidden=!!c.site;marcar();dapoio.showModal()}
 dapoio.querySelectorAll('[data-freq]').forEach(b=>b.onclick=()=>{aFreq=b.dataset.freq;marcar()});
 afechar.onclick=()=>dapoio.close();
+const apoiaSite=document.getElementById('apoia-site');
+const apoiarSite=()=>abrirApoio({site:true,links:{uma:LINK_IANIMES}});
+apoiaSite.querySelector('button').onclick=apoiarSite;
+app.addEventListener('click',e=>{if(e.target.closest('.apoia-ian'))apoiarSite()});
+const verApoia=()=>apoiaSite.hidden=!['','#','#inicio'].includes(location.hash);addEventListener('hashchange',verApoia);verApoia();
 // O X fecha a prévia; os GIFs voltam a aparecer depois de 5 segundos
 let pausaPrevia;
 app.addEventListener('click',e=>{if(!e.target.closest('.fecha'))return;e.preventDefault();e.stopPropagation();app.classList.add('pausa');clearTimeout(pausaPrevia);pausaPrevia=setTimeout(()=>app.classList.remove('pausa'),5000)});
@@ -168,7 +185,10 @@ const fundo=s=>s.capa?`url('${s.capa}')`:`linear-gradient(160deg,hsl(${SERIES.in
 const card=s=>`<a href="#serie-${s.id}"><div class="cover" style="background-image:${fundo(s).replace(/"/g,'')}">${s.titulo}</div><div class="mut">${s.genero}</div></a>`;
 const rail=(t,l)=>l.length?`<h2>${t}</h2><div class="rail">${l.map(card).join('')}</div>`:'';
 const grid=(l,v)=>l.length?`<div class="grid">${l.map(card).join('')}</div>`:`<p class="mut">${v}</p>`;
-let vez=0;
+let vez=0,giro,tAviso,persAberto=false;
+const MOLDURAS={'':'Nenhuma',neon:'Neon',fogo:'Fogo',arco:'Arco-íris',sakura:'Sakura',chamas:'Chamas ✨',petalas:'Pétalas ✨',galaxia:'Galáxia ✨',raios:'Raios ✨',gato:'Gatinho ✨'};
+// Confirmação rápida de que a ação deu certo
+function avisar(msg){let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=msg;t.dataset.f=/curt/i.test(msg)?'curtir':/nscri/i.test(msg)?'inscrever':/oment/.test(msg)?'comentar':'salvar';t.classList.add('on');clearTimeout(tAviso);tAviso=setTimeout(()=>t.classList.remove('on'),msg.length>40?6000:2000)}
 const DIAS=['domingos','segundas','terças','quartas','quintas','sextas','sábados'];
 let agDia=null,agTodos=false;
 function desenharAgenda(){
@@ -206,16 +226,43 @@ function destaques(){
 const l=emDestaque().slice(0,10),parado=matchMedia('(prefers-reduced-motion:reduce)').matches;
 return l.map(c=>cDest(c)).join('')+(parado?'':l.map(c=>cDest(c,true)).join(''));
 }
+// Lista dos últimos episódios; os não abertos levam o selo "Novo" nos canais em que a pessoa está inscrita
+const chaveEp=(s,e)=>s.id+'-'+e.n;
+function avisoNovos(){
+const vistos=ler('vistos'),l=SERIES.filter(s=>insc[canalDe(s).id]).flatMap(s=>s.eps.filter(e=>e.t).map(e=>({s,e}))).sort((a,b)=>b.e.t-a.e.t);
+return l.length?`<div class="aviso" role="status"><h3>🔔 Novidades dos seus canais</h3>${l.slice(0,5).map(({s,e})=>`<p><a href="#serie-${s.id}"><u>${canalDe(s).nome}: episódio ${e.n} de ${s.titulo}</u></a>${vistos[chaveEp(s,e)]?' <span class="mut">(já aberto)</span>':' <b>Novo</b>'}</p>`).join('')}</div>`:'';
+}
+addEventListener('hashchange',()=>{const s=SERIES.find(x=>location.hash==='#serie-'+x.id);if(!s)return;const v=ler('vistos');s.eps.forEach(e=>v[chaveEp(s,e)]=1);gravar('vistos',v)});
 function telaInicio(){
 const alt=[...SERIES].sort((a,b)=>nLikes(b)+nComs(b)-nLikes(a)-nComs(a)),top=alt.slice(0,3),d=top[vez%top.length];
 const gostos=SERIES.filter(s=>curt[s.id]||favs.includes(s.id)).map(s=>s.genero);
-app.innerHTML=`<section class="hero" style="background:linear-gradient(0deg,var(--card) 20%,transparent 85%),${fundo(d)}"><b>Em alta nesta semana</b><h1>${d.titulo}</h1><p>${d.sinopse}<br><span class="mut">${d.genero}, no ${canalDe(d).nome}</span></p><div class="row"><a class="btn main" href="#serie-${d.id}">Assistir</a><a class="btn" href="#canal-${canalDe(d).id}">Ver o canal</a><button class="btn" id="sorte">Me surpreenda</button></div><div>${top.map((s,i)=>`<button class="ponto" data-i="${i}" aria-label="Destaque ${i+1}" aria-pressed="${s===d}"></button>`).join('')}</div></section>
+app.innerHTML=`${avisoNovos()}<section class="hero" style="background:linear-gradient(0deg,var(--card) 20%,transparent 85%),${fundo(d)}"><b>Em alta nesta semana</b><h1>${d.titulo}</h1><p>${d.sinopse}<br><span class="mut">${d.genero}, no ${canalDe(d).nome}</span></p><div class="row"><a class="btn main" href="#serie-${d.id}">Assistir</a><a class="btn" href="#canal-${canalDe(d).id}">Ver o canal</a><button class="btn" id="sorte">Me surpreenda</button></div><div><button type="button" class="seta" data-p="-1" aria-label="Destaque anterior">‹</button>${top.map((s,i)=>`<button class="ponto" data-i="${i}" aria-label="Destaque ${i+1}" aria-pressed="${s===d}"></button>`).join('')}<button type="button" class="seta" data-p="1" aria-label="Próximo destaque">›</button></div></section>
 <h2>Criadores novos em destaque</h2><p class="mut">Ordem por engajamento, produção e menor visibilidade.</p><div class="rail passa">${destaques()}</div>
 <div id="vitrine"></div>${gostos.length?rail('Porque você curtiu ou salvou',[...SERIES].sort((a,b)=>gostos.includes(b.genero)-gostos.includes(a.genero)).slice(0,12)):''}
 <h2>Agenda de estreias</h2><div id="agenda"></div>`;
 desenharAgenda();
 desenharVitrine();
-app.querySelectorAll('.ponto').forEach(x=>x.onclick=()=>{vez=+x.dataset.i;telaInicio()});
+const ir=i=>{
+vez=(i+top.length)%top.length;const s=top[vez],[ver,canal]=hero.querySelectorAll('.row a');
+hero.style.background=`linear-gradient(0deg,var(--card) 20%,transparent 85%),${fundo(s)}`;
+hero.querySelector('h1').innerHTML=s.titulo;
+hero.querySelector('p').innerHTML=`${s.sinopse}<br><span class="mut">${s.genero}, no ${canalDe(s).nome}</span>`;
+ver.href='#serie-'+s.id;canal.href='#canal-'+canalDe(s).id;
+hero.querySelectorAll('.ponto').forEach((x,k)=>x.setAttribute('aria-pressed',k===vez));
+};
+const girar=()=>{clearInterval(giro);
+if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+giro=setInterval(()=>{if(!hero.isConnected)return clearInterval(giro);
+const parado=document.hidden||(matchMedia('(hover:hover)').matches&&hero.matches(':hover'))||hero.querySelector(':focus-visible');
+if(!parado)ir(vez+1)},3000)};
+const passar=p=>{ir(vez+p);girar()};
+app.querySelectorAll('.ponto').forEach(x=>x.onclick=()=>{ir(+x.dataset.i);girar()});
+app.querySelectorAll('.seta').forEach(x=>x.onclick=()=>passar(+x.dataset.p));
+const hero=app.querySelector('.hero');let x0=null;hero.style.touchAction='pan-y';
+hero.onpointerdown=e=>{x0=e.target.closest('a,button')?null:e.clientX};
+hero.onpointerup=e=>{if(x0!==null&&e.button===0){const dx=e.clientX-x0;if(Math.abs(dx)>50)passar(dx<0?1:-1);else if(Math.abs(dx)<10)location.hash='serie-'+top[vez%top.length].id}x0=null};
+hero.style.cursor='pointer';
+girar();
 sorte.onclick=()=>location.hash='serie-'+SERIES[Math.floor(Math.random()*SERIES.length)].id;
 }
 // Feed: só prévias de até 30 s. Em cada série, previa:'endereço do vídeo'
@@ -224,7 +271,7 @@ const LIMITE=30;
 const posts=ler('posts'),DIA=864e5;
 function telaPostar(){
 if(!conta||conta.tipo!=='criador'){app.innerHTML='<h1>Postar no Feed</h1><p class="mut">Para postar, entre com uma conta de criador.</p><button class="main" id="ec">Entrar como criador</button>';document.getElementById('ec').onclick=()=>abrirLogin('criador');return}
-app.innerHTML=`<h1>Postar no Feed</h1><p class="mut">Protótipo: o vídeo vale só até a página ser recarregada.</p><div class="row"><select id="ps" aria-label="Série">${SERIES.map(s=>`<option value="${s.id}">${s.titulo} (${canalDe(s).nome})</option>`).join('')}</select><input id="pv" type="file" accept="video/*" aria-label="Vídeo de até 30 segundos"><button class="main" id="pb">Postar</button></div><div id="aviso" role="status"></div>`;
+app.innerHTML=`<h1>Postar no Feed</h1><p class="mut">Protótipo: o vídeo vale só até a página ser recarregada. Conteúdo pornográfico (+18) é proibido.</p><div class="row"><select id="ps" aria-label="Série">${SERIES.map(s=>`<option value="${s.id}">${s.titulo} (${canalDe(s).nome})</option>`).join('')}</select><input id="pv" type="file" accept="video/*" aria-label="Vídeo de até 30 segundos"><button class="main" id="pb">Postar</button></div><div id="aviso" role="status"></div>`;
 const av=document.getElementById('aviso'),mostrar=(titulo,texto,extra='')=>av.innerHTML=`<div class="aviso"><h3>${titulo}</h3><p>${texto}</p>${extra}</div>`;
 ps.onchange=pv.onchange=()=>av.innerHTML='';
 pb.onclick=()=>{
@@ -237,7 +284,7 @@ const u=URL.createObjectURL(f),v=document.createElement('video');
 v.onerror=()=>mostrar('Vídeo não reconhecido','Escolha outro arquivo de vídeo.');
 v.onloadedmetadata=()=>{
 if(v.duration>LIMITE+.5)return mostrar('Vídeo muito longo',`Ele tem ${Math.ceil(v.duration)} segundos. O Feed aceita até 30.`);
-const publicar=()=>{if(REAL)return REAL.enviar(f,s,mostrar);if(bloqueado())return;s.previa=u;posts[c]=[...recentes(),Date.now()];gravar('posts',posts);mostrar('Postado no Feed',recentes().length<2?'Você ainda pode postar 1 vez nas próximas 24 horas.':'Você usou as 2 postagens destas 24 horas.','<a class="btn" href="#feed">Ver no Feed</a>')};
+const publicar=async()=>{if(!await liberado(f,mostrar))return;if(REAL)return REAL.enviar(f,s,mostrar);if(bloqueado())return;s.previa=u;posts[c]=[...recentes(),Date.now()];gravar('posts',posts);mostrar('Postado no Feed',recentes().length<2?'Você ainda pode postar 1 vez nas próximas 24 horas.':'Você usou as 2 postagens destas 24 horas.','<a class="btn" href="#feed">Ver no Feed</a>')};
 if(recentes().length)return publicar();
 mostrar('Antes da primeira postagem do dia','Você pode postar no Feed até 2 vezes a cada 24 horas, com vídeos de até 30 segundos. Confira o vídeo antes de confirmar.','<button class="main" id="conf">Entendi, postar</button> <button id="canc">Cancelar</button>');
 document.getElementById('conf').onclick=publicar;document.getElementById('canc').onclick=()=>av.innerHTML='';
@@ -246,23 +293,22 @@ v.src=u;
 };
 }
 function telaFeed(){
-const gosta=SERIES.filter(s=>curt[s.id]||favs.includes(s.id)).map(s=>s.genero),peso=s=>(gosta.includes(s.genero)?1000:0)+nLikes(s)+nComs(s);
+const gosta=SERIES.filter(s=>curt[s.id]||favs.includes(s.id)).map(s=>s.genero),peso=s=>(gosta.includes(s.genero)?1000:0)+nLikes(s)+nComs(s)+500*(window.curtidoPor?.(s.id).length||0);
 const l=[...SERIES].sort((a,b)=>peso(b)-peso(a));
-const lista=s=>(com[s.id]||[]).map(c=>`<div class="ep">${esc(c.x)}${c.id?` <button data-den="c:${c.id}">Denunciar</button>`:''}</div>`).join('')||'<p>Seja o primeiro a comentar.</p>';
 app.innerHTML=`<div class="row"><a class="btn" href="#postar">Sou criador: postar no Feed</a></div><div class="feed">${l.map(s=>`<div class="shot" data-id="${s.id}" style="background:${fundo(s)}">
 ${s.previa?`<video src="${s.previa}" playsinline loop muted preload="metadata"></video>`:'<p class="vazio">Aqui toca a prévia de até 30 segundos</p>'}
 <div class="lado">${s.vid?`<button data-den="v:${s.vid}" aria-label="Denunciar vídeo">⚑</button>`:''}<button data-a="like" aria-pressed="${!!curt[s.id]}">♥<small>${nLikes(s)}</small></button><button data-a="com">💬<small>${nComs(s)}</small></button><button data-a="fav" aria-pressed="${favs.includes(s.id)}">🔖<small>Salvar</small></button>${s.previa?'<button data-a="som">🔊<small>Som</small></button>':''}</div>
 <div class="info"><h3>${s.titulo}</h3><p>${s.genero}, no <a href="#canal-${canalDe(s).id}"><u>${canalDe(s).nome}</u></a></p><a class="btn main" href="#serie-${s.id}">Assistir à série</a></div>
-<div class="painel" hidden><button data-a="com">Fechar</button><div class="cl">${lista(s)}</div><form class="row"><input required maxlength="300" placeholder="Escreva um comentário" aria-label="Comentário"><button class="main">Comentar</button></form></div></div>`).join('')}</div>`;
+<div class="painel" hidden><button data-a="com">Fechar</button>${listaComs(s.id)}<form class="row"><input required maxlength="300" placeholder="Escreva um comentário" aria-label="Comentário"><button class="main">Comentar</button></form></div></div>`).join('')}</div>`;
 app.querySelectorAll('.shot').forEach(el=>{
 const s=SERIES.find(x=>x.id===el.dataset.id),v=el.querySelector('video');
 if(v)v.onloadedmetadata=()=>{if(v.duration>LIMITE+.5)el.remove()};
 el.querySelectorAll('[data-a]').forEach(bt=>bt.onclick=()=>{const t=bt.dataset.a;
 if(t==='com'){const p=el.querySelector('.painel');p.hidden=!p.hidden}
 else if(t==='som')v.muted=!v.muted;
-else if(t==='like'){if(!logado())return;curt[s.id]?delete curt[s.id]:curt[s.id]=Date.now();gravar('curt',curt);bt.setAttribute('aria-pressed',!!curt[s.id]);bt.querySelector('small').textContent=nLikes(s)}
-else{favs=favs.includes(s.id)?favs.filter(x=>x!==s.id):[...favs,s.id];gravar('favs',favs);bt.setAttribute('aria-pressed',favs.includes(s.id))}});
-el.querySelector('form').onsubmit=e=>{e.preventDefault();if(!logado())return;const i=e.target.querySelector('input');if(!i.value.trim())return;(com[s.id]=com[s.id]||[]).unshift({x:i.value.trim(),t:Date.now()});gravar('com',com);i.value='';el.querySelector('.cl').innerHTML=lista(s);el.querySelector('.lado [data-a=com] small').textContent=nComs(s)};
+else if(t==='like'){curt[s.id]?delete curt[s.id]:curt[s.id]=Date.now();gravar('curt',curt);bt.setAttribute('aria-pressed',!!curt[s.id]);bt.querySelector('small').textContent=nLikes(s);avisar(curt[s.id]?'✓ Você curtiu':'Curtida removida')}
+else{favs=favs.includes(s.id)?favs.filter(x=>x!==s.id):[...favs,s.id];gravar('favs',favs);bt.setAttribute('aria-pressed',favs.includes(s.id));avisar(favs.includes(s.id)?'✓ Série salva':'Removida dos salvos')}});
+el.querySelector('form').onsubmit=e=>{e.preventDefault();if(!logado())return;const i=e.target.querySelector('input');if(!i.value.trim())return;(com[s.id]=com[s.id]||[]).unshift(novoComentario(i.value.trim()));gravar('com',com);i.value='';atualizarComs(el.querySelector('.cl'));avisar('✓ Comentário enviado')};
 });
 const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target.querySelector('video');if(v)e.isIntersecting?v.play().catch(()=>{}):v.pause()}),{threshold:.7});
 app.querySelectorAll('.shot').forEach(el=>io.observe(el));
@@ -372,7 +418,7 @@ const el=document.getElementById('rec');if(!el)return;
 el.innerHTML='<h2>Canais para você</h2>'+(recomendados().map(({c,motivo})=>`<div class="item"><a href="#canal-${c.id}"><b>${c.nome}</b><br><small class="mut">${motivo}</small>${previa(c)}</a><button data-seguir="${c.id}" aria-label="Seguir ${c.nome}">Seguir</button><button data-x="${c.id}" aria-label="Não recomendar ${c.nome}" title="Não mostrar este canal">✕</button></div>`).join('')||'<p class="mut">Não há outros canais para recomendar agora.</p>')+(desfazer!==null?'<div class="row"><button id="volta">Desfazer</button></div>':'')+'<div class="row"><button type="button" id="devolver">Voltar ao lugar</button></div>';
 el.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{desfazer=b.dataset.x;oculto[desfazer]=1;gravar('oculto',oculto);recomendar()});
 if(desfazer!==null)document.getElementById('volta').onclick=()=>{delete oculto[desfazer];desfazer=null;gravar('oculto',oculto);recomendar()};
-el.querySelectorAll('[data-seguir]').forEach(b=>b.onclick=()=>{insc[b.dataset.seguir]=1;gravar('insc',insc);canaisPerfil()});
+el.querySelectorAll('[data-seguir]').forEach(b=>b.onclick=()=>{insc[b.dataset.seguir]=1;gravar('insc',insc);avisar('✓ Inscrito no canal');canaisPerfil()});
 }
 function canaisPerfil(){
 const l=CANAIS.filter(c=>insc[c.id]),b=document.getElementById('seg'),box=document.getElementById('seguidos');
@@ -385,20 +431,23 @@ function fundoPagina(noPerfil){
 const url=noPerfil&&perfil.pagina;let f=document.getElementById('fundo-pg');
 document.body.classList.toggle('com-fundo',!!url);
 if(!f){f=document.createElement('div');f.id='fundo-pg';document.body.prepend(f)}
-f.style.backgroundImage=url?`linear-gradient(color-mix(in srgb,var(--bg) 72%,transparent),color-mix(in srgb,var(--bg) 72%,transparent)),url('${url}')`:'';
+// <img> em vez de background-image: o CSS falha em silêncio com GIFs grandes
+let im=f.firstElementChild;
+if(!url){if(im)im.remove();return}
+if(!im){im=document.createElement('img');im.alt='';f.append(im)}
+if(im.getAttribute('src')!==url)im.src=url;
 }
 function telaPerfil(){
 const frs=perfil.frase||'';
 app.innerHTML=`<div class="pf-grid"><div><section class="pf"><div class="pf-capa">${perfil.capa?`<img id="fimg" src="${perfil.capa}" alt="" draggable="false">`:''}<label class="pf-fundo">${perfil.capa?'Trocar capa':'Adicionar capa'}<input id="arqf" type="file" accept="image/*" aria-label="Escolher capa"></label></div>
-<label class="pf-av" title="Trocar foto">${perfil.foto?`<img src="${perfil.foto}" alt="Sua foto de perfil">`:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-8 15-8 16 0"/></svg>'}<span>${perfil.foto?'Trocar foto':'Adicionar foto'}</span><input id="arq" type="file" accept="image/*" aria-label="Escolher foto de perfil"></label>
-<h1>Meu perfil</h1><p id="previa">${esc(frs)}</p>
+<label class="pf-av mold-${perfil.moldura||''}" title="Trocar foto">${perfil.foto?`<img src="${perfil.foto}" alt="Sua foto de perfil">`:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c1-8 15-8 16 0"/></svg>'}<span>${perfil.foto?'Trocar foto':'Adicionar foto'}</span><input id="arq" type="file" accept="image/*" aria-label="Escolher foto de perfil"></label>
+<span class="pf-titulo">Meu perfil</span><h1 id="meunick">${conta?esc(meuNick()):'Visitante'}</h1><p id="previa">${esc(frs)}</p>
 <button id="seg" aria-expanded="false" aria-controls="seguidos"></button><div id="seguidos" hidden></div>
-<p class="mut">Toque na foto ou arraste uma imagem até aqui.</p>
-${perfil.foto?'<button id="tirar">Remover foto</button>':''}${perfil.capa?'<button id="ajf">Ajustar capa</button> <button id="tirarf">Remover capa</button>':''}<p id="erro" role="alert"></p></section>
-<section class="pf-box"><h2>Plano de fundo</h2><p class="mut">A imagem aparece no fundo de todas as abas.</p><div class="row"><label class="btn main">${perfil.pagina?'Trocar plano de fundo':'Escolher plano de fundo'}<input id="arqp" type="file" accept="image/*" class="some"></label>${perfil.pagina?'<button id="tirarp">Remover plano de fundo</button>':''}</div></section>
+<p class="mut">Toque na foto ou arraste uma imagem até aqui. GIF animado: até 3 MB.</p>
+<details class="pers" id="pers"${persAberto?' open':''}><summary>🎨 Personalizar perfil</summary>${conta?`<h3>Seu nick</h3><input id="nick" maxlength="20" value="${esc(meuNick())}" aria-label="Seu nick nos comentários"><p class="mut">Aparece nos seus comentários. Salva ao digitar.</p>`:''}<h3>Sua frase</h3><textarea id="frase" maxlength="200" rows="3" aria-label="Sua frase" placeholder="Conte sobre você ou sobre a série que quer criar">${esc(frs)}</textarea><div class="pf-fim"><span class="mut" id="cont">${frs.length}/200</span><button class="main" id="ok">Salvar perfil</button></div><h3>Moldura do avatar</h3><span class="molduras" role="group" aria-label="Moldura do avatar">${Object.entries(MOLDURAS).map(([k,n])=>`<button type="button" data-mold="${k}" aria-pressed="${(perfil.moldura||'')===k}">${n}</button>`).join('')}</span><h3>Foto e capa</h3><div class="row">${perfil.foto?'<button id="tirar">Remover foto</button>':''}${perfil.capa?'<button id="ajf">Ajustar capa</button> <button id="tirarf">Remover capa</button>':''}</div><h3>Plano de fundo</h3><p class="mut">A imagem aparece no fundo de todas as abas. GIF animado: até 15 MB.</p><div class="row"><label class="btn main">${perfil.pagina?'Trocar plano de fundo':'Escolher plano de fundo'}<input id="arqp" type="file" accept="image/*" class="some"></label>${perfil.pagina?'<button id="tirarp">Remover plano de fundo</button>':''}</div></details><p id="erro" role="alert"></p></section>
 <section class="pf-box" id="ajuste" hidden><h2>Equilibre sua capa</h2><p class="mut">Arraste a foto na capa ou use os controles.</p><label>Horizontal<input type="range" id="cx" min="0" max="100"></label><label>Vertical<input type="range" id="cy" min="0" max="100"></label><label>Aproximar<input type="range" id="cz" min="1" max="3" step="0.01"></label><div class="row"><button class="main" id="fok">Salvar ajuste</button><button id="fnao">Cancelar</button></div></section>
 <section class="pf-box" id="editor" hidden><h2>Ajuste sua foto</h2><p class="mut">Arraste para posicionar e use o controle para aproximar.</p><canvas id="tela" width="256" height="256" tabindex="0" aria-label="Posição da foto. Use as setas para mover."></canvas><input id="zoom" type="range" min="1" max="3" step="0.01" value="1" aria-label="Aproximar"><div class="row"><button class="main" id="usar">Usar esta foto</button><button id="cancelar">Cancelar</button></div></section>
-<section class="pf-box"><h2>Sua frase</h2><textarea id="frase" maxlength="200" rows="3" aria-label="Sua frase" placeholder="Conte sobre você ou sobre a série que quer criar">${esc(frs)}</textarea><div class="pf-fim"><span class="mut" id="cont">${frs.length}/200</span><button class="main" id="ok">Salvar perfil</button></div></section><div id="atv"></div></div><aside id="rec" class="pf-box" aria-label="Canais recomendados"></aside></div>`;
+<div id="atv"></div></div><aside id="rec" class="pf-box" aria-label="Canais recomendados"></aside></div>`;
 atividade();
 canaisPerfil();
 const $=id=>document.getElementById(id),pf=app.querySelector('.pf'),cv=$('tela'),ctx=cv.getContext('2d');
@@ -407,13 +456,19 @@ const salvar=()=>{perfil.frase=$('frase').value;gravar('perfil',perfil)};
 const escala=()=>256/Math.min(img.width,img.height)*z;
 const desenhar=()=>{const w=img.width*escala(),h=img.height*escala();x=Math.min(0,Math.max(256-w,x));y=Math.min(0,Math.max(256-h,y));ctx.fillStyle='#fff';ctx.fillRect(0,0,256,256);ctx.drawImage(img,x,y,w,h)};
 const mover=(dx,dy)=>{x+=dx;y+=dy;desenhar()};
-const abrir=f=>{if(!f)return;$('erro').textContent='';const i=new Image(),u=URL.createObjectURL(f);
+const abrir=f=>{if(!f)return;$('erro').textContent='';
+if(f.type==='image/gif'){ // GIF vai inteiro, sem recorte, para não perder a animação
+if(f.size>3e6){const m='Esse GIF tem '+(f.size/1e6).toFixed(1).replace('.',',')+' MB. O limite é 3 MB.';$('erro').textContent=m;avisar(m);$('arq').value=$('arqp').value='';return}
+const r=new FileReader();r.onload=()=>{perfil.foto=r.result;salvar();telaPerfil()};r.readAsDataURL(f);return}
+const i=new Image(),u=URL.createObjectURL(f);
 i.onload=()=>{URL.revokeObjectURL(u);img=i;z=1;$('zoom').value=1;x=(256-i.width*escala())/2;y=(256-i.height*escala())/2;$('editor').hidden=false;desenhar();$('editor').scrollIntoView({block:'nearest'})};
 i.onerror=()=>{URL.revokeObjectURL(u);$('erro').textContent='Não foi possível abrir esse arquivo. Escolha uma imagem JPG ou PNG.'};i.src=u};
 const fundoPerfil=f=>{if(!f)return;const i=new Image(),u=URL.createObjectURL(f);
 i.onload=()=>{URL.revokeObjectURL(u);const c=document.createElement('canvas'),k=Math.min(1,1200/i.width,1200/i.height);c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);perfil.capa=c.toDataURL('image/jpeg',.8);delete perfil.cx;delete perfil.cy;delete perfil.cz;salvar();telaPerfil();document.getElementById('ajf').click()};
 i.onerror=()=>{URL.revokeObjectURL(u);$('erro').textContent='Não foi possível abrir esse arquivo. Escolha uma imagem JPG ou PNG.'};i.src=u};
 $('arqf').onchange=e=>fundoPerfil(e.target.files[0]);
+$('pers').ontoggle=e=>persAberto=e.target.open;
+app.querySelectorAll('[data-mold]').forEach(b=>b.onclick=()=>{perfil.moldura=b.dataset.mold;salvar();telaPerfil();avisar('✓ Moldura salva')});
 if($('tirarf'))$('tirarf').onclick=()=>{delete perfil.capa;delete perfil.cx;delete perfil.cy;delete perfil.cz;salvar();telaPerfil()};
 const capa=app.querySelector('.pf-capa'),fi=$('fimg');
 let pos,antf=null;
@@ -430,7 +485,12 @@ capa.onpointerdown=e=>{if($('ajuste').hidden||e.target.closest('label'))return;c
 capa.onpointermove=e=>{if(!antf)return;const W=capa.clientWidth,H=capa.clientHeight,k=Math.max(W/fi.naturalWidth,H/fi.naturalHeight)*pos.cz,sx=fi.naturalWidth*k-W,sy=fi.naturalHeight*k-H,lim=n=>Math.min(100,Math.max(0,n));
 if(sx>1)pos.cx=lim(pos.cx-(e.clientX-antf.clientX)/sx*100);if(sy>1)pos.cy=lim(pos.cy-(e.clientY-antf.clientY)/sy*100);antf=e;pintar(pos);controles()};
 capa.onpointerup=capa.onpointercancel=()=>antf=null;
-$('arqp').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image(),u=URL.createObjectURL(f);
+$('arqp').onchange=e=>{const f=e.target.files[0];if(!f)return;
+if(f.type==='image/gif'){
+if(f.size>15e6){const m='Esse GIF tem '+(f.size/1e6).toFixed(1).replace('.',',')+' MB. O limite é 15 MB.';$('erro').textContent=m;avisar(m);$('arq').value=$('arqp').value='';return}
+const r=new FileReader();r.onload=()=>{perfil.pagina=r.result;salvar();telaPerfil();
+avisar('✓ Plano de fundo salvo')};r.readAsDataURL(f);return}
+const i=new Image(),u=URL.createObjectURL(f);
 i.onload=()=>{URL.revokeObjectURL(u);const c=document.createElement('canvas'),k=Math.min(1,1600/i.width,1600/i.height);c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);perfil.pagina=c.toDataURL('image/jpeg',.75);salvar();telaPerfil()};
 i.onerror=()=>{URL.revokeObjectURL(u);$('erro').textContent='Não foi possível abrir esse arquivo. Escolha uma imagem JPG ou PNG.'};i.src=u};
 if($('tirarp'))$('tirarp').onclick=()=>{delete perfil.pagina;salvar();telaPerfil()};
@@ -447,6 +507,7 @@ $('zoom').oninput=e=>{const n=+e.target.value,k=n/z;x=128-(128-x)*k;y=128-(128-y
 $('usar').onclick=()=>{perfil.foto=cv.toDataURL('image/jpeg',.85);salvar();telaPerfil()};
 $('cancelar').onclick=()=>$('editor').hidden=true;
 if($('tirar'))$('tirar').onclick=()=>{delete perfil.foto;salvar();telaPerfil()};
+if($('nick'))$('nick').oninput=e=>{const v=e.target.value.trim().replace(/\s+/g,'_');(perfil.nicks=perfil.nicks||{})[euId()]=v;$('meunick').textContent=meuNick();gravar('perfil',perfil)};
 $('frase').oninput=e=>{$('cont').textContent=e.target.value.length+'/200';$('previa').textContent=e.target.value;$('ok').textContent='Salvar perfil'};
 $('ok').onclick=()=>{salvar();$('ok').textContent='Perfil salvo'};
 }
@@ -468,10 +529,10 @@ telaFiltro();
 telaCanais();
 }else if(h.startsWith('canal-')&&CANAIS[h.slice(6)]){
 const c=CANAIS[h.slice(6)],l=SERIES.filter(s=>canalDe(s)===c),top=[...l].sort((a,b)=>nLikes(b)-nLikes(a))[0];
-app.innerHTML=`<div class="banner" style="background:linear-gradient(120deg,hsl(${190+c.id*70} 65% 40%),hsl(${265+c.id*70} 55% 30%))"></div><h1>${c.nome}</h1><p>${c.desc}</p><button class="main" id="sub">${insc[c.id]?'Inscrito':'Inscrever-se'}</button> <button id="apoiar">Apoiar o criador</button>
+app.innerHTML=`<div class="banner" style="background:linear-gradient(120deg,hsl(${190+c.id*70} 65% 40%),hsl(${265+c.id*70} 55% 30%))"></div><h1>${c.nome}</h1><p>${c.desc}</p><button class="main" id="sub" aria-pressed="${!!insc[c.id]}">${insc[c.id]?'Inscrito':'Inscrever-se'}</button> <button id="apoiar">Apoiar o criador</button> <button type="button" class="apoia-ian">Apoiar o IAnimes</button>
 <h2>Ficha do estúdio de IA</h2><div class="ep">${c.ia}</div><h2>Agenda de estreias</h2><div class="ep">Episódios novos às ${c.dia}.</div>${rail('Destaque da semana',[top])}${rail('Séries do canal',l)}`;
 apoiar.onclick=()=>abrirApoio(c);
-sub.onclick=()=>{insc[c.id]?delete insc[c.id]:insc[c.id]=1;gravar('insc',insc);render()};
+sub.onclick=()=>{insc[c.id]?delete insc[c.id]:insc[c.id]=1;gravar('insc',insc);render();avisar(insc[c.id]?'✓ Inscrito no canal':'Inscrição cancelada')};
 }else if(h==='perfil'){
 telaPerfil();
 }else if(h==='salvos'){
@@ -481,11 +542,13 @@ const s=SERIES.find(x=>'serie-'+x.id===h);
 if(!s){app.innerHTML='<p>Série não encontrada. <a href="#inicio"><u>Voltar ao início</u></a></p>';return}
 vistas.add(s.id);
 hist[s.id]=Date.now();gravar('hist',hist);
-app.innerHTML=`<h1>${s.titulo}</h1><p class="mut">${s.genero}, no <a href="#canal-${canalDe(s).id}"><u>${canalDe(s).nome}</u></a></p><p>${s.sinopse}</p><div class="row"><button class="main" id="fav">${favs.includes(s.id)?'Remover dos salvos':'Salvar'}</button><button id="like" aria-pressed="${!!curt[s.id]}">${curt[s.id]?'Curtido':'Curtir'} (${nLikes(s)})</button><button id="apoiar">Apoiar o criador</button></div><h2>Episódios</h2>${s.eps.map((e,i)=>`<div class="ep"><h3>${e.n||i+1}. ${e.nome}</h3><video src="${e.video}" controls playsinline preload="metadata"></video></div>`).join('')||'<p class="mut">Ainda não há episódios.</p>'}<h2>Comentários</h2><form id="fc" class="row"><input id="txt" required maxlength="300" placeholder="Escreva um comentário" aria-label="Comentário"><button class="main">Comentar</button></form>${(com[s.id]||[]).map(c=>`<div class="ep">${perfil.foto&&(!REAL||c.uid===REAL.uid())?`<img class="foto mini" src="${perfil.foto}" alt="">`:''}${esc(c.x)}${c.id?` <button data-den="c:${c.id}">Denunciar</button>`:''}</div>`).join('')||'<p class="mut">Seja o primeiro a comentar.</p>'}`;
-like.onclick=()=>{if(!logado())return;curt[s.id]?delete curt[s.id]:curt[s.id]=Date.now();gravar('curt',curt);render()};
+app.innerHTML=`<h1>${s.titulo}</h1><p class="mut">${s.genero}, no <a href="#canal-${canalDe(s).id}"><u>${canalDe(s).nome}</u></a></p><p>${s.sinopse}</p><h2>Episódios</h2>${s.eps.map((e,i)=>`<div class="ep"><h3>${e.n||i+1}. ${e.nome}</h3>${e.yt?`<iframe src="https://www.youtube.com/embed/${e.yt}" title="Episódio no YouTube" style="width:100%;aspect-ratio:16/9;border:0" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`:`<video src="${e.video}" controls playsinline preload="metadata"></video>`}</div>`).join('')||'<p class="mut">Ainda não há episódios.</p>'}${s.eps.length?'<p class="mut">Curtiu assistir? O IAnimes é novo e seu apoio ajuda a manter o site no ar.</p>':''}<div class="canal-ep"><a href="#canal-${canalDe(s).id}">${canalDe(s).foto?`<img class="foto" src="${canalDe(s).foto}" alt="">`:`<span class="foto" style="background:hsl(${190+canalDe(s).id*70} 60% 40%)">${canalDe(s).nome.slice(-1)}</span>`}<span><b>${canalDe(s).nome}</b><br><small class="mut" id="nsubs">${canalDe(s).subs+(insc[canalDe(s).id]?1:0)} inscritos</small></span></a><button type="button" class="main" id="seguir" aria-pressed="${!!insc[canalDe(s).id]}">${insc[canalDe(s).id]?'Inscrito':'Inscrever-se'}</button></div><div class="row"><button id="like" aria-pressed="${!!curt[s.id]}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-8c2 0 3 1 3 3l-1 4h6c1 0 2 1 2 2l-2 6c0 1-1 2-2 2H7"/></svg>${curt[s.id]?'Curtido':'Curtir'} (${nLikes(s)})</button><button id="fav" aria-pressed="${favs.includes(s.id)}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>${favs.includes(s.id)?'Remover dos salvos':'Salvar'}</button><button id="apoiar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-8-5-8-11a4 4 0 018-2 4 4 0 018 2c0 6-8 11-8 11z"/></svg>Apoiar o criador</button><button type="button" class="apoia-ian"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Apoiar o IAnimes</button></div><h2>Comentários</h2><form id="fc" class="row"><input id="txt" required maxlength="300" placeholder="Escreva um comentário" aria-label="Comentário"><button class="main">Comentar</button></form>${listaComs(s.id)}`;
+like.onclick=()=>{curt[s.id]?delete curt[s.id]:curt[s.id]=Date.now();gravar('curt',curt);render();avisar(curt[s.id]?'✓ Você curtiu':'Curtida removida')};
 apoiar.onclick=()=>abrirApoio(canalDe(s));
-fc.onsubmit=e=>{e.preventDefault();if(!logado())return;if(!txt.value.trim())return;(com[s.id]=com[s.id]||[]).unshift({x:txt.value.trim(),t:Date.now()});gravar('com',com);render()};
-fav.onclick=()=>{favs=favs.includes(s.id)?favs.filter(x=>x!==s.id):[...favs,s.id];try{localStorage.setItem('favs',JSON.stringify(favs))}catch(e){}render()};
+seguir.onclick=()=>{const c=canalDe(s);insc[c.id]?delete insc[c.id]:insc[c.id]=1;gravar('insc',insc);seguir.textContent=insc[c.id]?'Inscrito':'Inscrever-se';nsubs.textContent=c.subs+(insc[c.id]?1:0)+' inscritos';seguir.setAttribute('aria-pressed',!!insc[c.id]);avisar(insc[c.id]?'✓ Inscrito no canal':'Inscrição cancelada')};
+fc.onsubmit=e=>{e.preventDefault();if(!logado())return;if(!txt.value.trim())return;(com[s.id]=com[s.id]||[]).unshift(novoComentario(txt.value.trim()));gravar('com',com);render();avisar('✓ Comentário enviado')};
+fav.onclick=()=>{favs=favs.includes(s.id)?favs.filter(x=>x!==s.id):[...favs,s.id];try{localStorage.setItem('favs',JSON.stringify(favs))}catch(e){}render();avisar(favs.includes(s.id)?'✓ Série salva':'Removida dos salvos')};
 }}
 onhashchange=()=>{render();scrollTo(0,0)};
 render();
+

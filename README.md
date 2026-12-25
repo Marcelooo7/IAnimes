@@ -11,6 +11,8 @@ Plataforma para assistir e publicar animes feitos com inteligência artificial.
 - Rankings, canais, salvos e perfil
 - Temas claro, escuro e cores personalizadas
 - Área do criador (canal, dashboard e postagem)
+- Comentários com respostas, perfis e amizades
+- Molduras animadas, baú de curtidos e filtro +18
 
 ## Como rodar
 Baixe o projeto e abra o `index.html` no navegador. Não precisa instalar nada.
@@ -22,6 +24,11 @@ css/estilo.css     visual
 js/app.js          telas e funções principais
 js/criador.js      área do criador
 js/postagem.js     envio para o Feed e para o canal
+js/filtro18.js     filtro +18 dos vídeos
+js/comentarios.js  comentários e respostas
+js/perfis.js       perfis e amizades
+js/molduras.js     molduras animadas do avatar
+js/bau.js          baú de curtidos
 docs/              plano do projeto
 ```
 
