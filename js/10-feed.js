@@ -14,7 +14,7 @@ telaPostar=()=>{
 if(!conta){app.innerHTML='<h1>Postar no Feed</h1><p>Entre na sua conta para postar.</p><button class="main" id="ent">Entrar</button>';el_('ent').onclick=()=>abrirLogin();return}
 const chave='u:'+conta.email,recentes=()=>(posts[chave]||[]).filter(t=>Date.now()-t<DIA),livres=Math.max(0,2-recentes().length);
 app.innerHTML=`<div class="pub"><h1>Postar no Feed</h1><p class="mut">${livres?'Você pode postar '+livres+(livres===1?' vez':' vezes')+' nas próximas 24 horas.':'Você já usou as 2 postagens das últimas 24 horas.'}</p>
-<h3>1. Cole o link do YouTube</h3><input id="ul" type="url" placeholder="https://youtube.com/shorts/..." aria-label="Link do YouTube" style="width:100%"><p class="mut">Short ou vídeo de até 30 segundos, público ou não listado. Conteúdo +18 é proibido.</p>
+<h3>1. Cole o link do YouTube</h3><input id="ul" type="url" placeholder="https://youtube.com/shorts/..." aria-label="Link do YouTube" style="width:100%"><p class="mut">Short ou vídeo de até 60 segundos, público ou não listado. Conteúdo +18 é proibido.</p>
 <h3>2. Confirme e poste</h3><label class="decl"><input type="checkbox" id="decl"><span>${DECLARO}</span></label><button class="main" id="ub">Postar no Feed</button><div id="aviso" role="status"></div>
 <p class="mut criar">${ehDono()?'É um episódio? <button id="qc">Publicar no canal</button>':'Quer ter um canal e publicar episódios? <button id="qc">Quero ser criador</button>'}</p></div>`;
 el_('qc').onclick=()=>{if(ehDono())return publicarEpisodio();conta=null;gravar('sessao',{});pintarLogin();abrirLogin('criador')};
@@ -26,8 +26,8 @@ if(!el_('decl').checked)return aviso_('Falta a declaração','Marque a declaraç
 const bt=el_('ub'),autor=conta.nome||'Usuário',criador=ehDono();bt.disabled=true;aviso_('Conferindo o vídeo','Aguarde um instante.');
 const dur=await duracaoYT(yt);if(!bt.isConnected)return;bt.disabled=false;
 const publicar=()=>{if(bloqueado())return;enviados.unshift({id:'u'+Date.now(),yt,autor,criador});gravar('feedyt',{l:enviados});posts[chave]=[...recentes(),Date.now()];gravar('posts',posts);bt.disabled=true;aviso_('Postado no Feed','','<a class="btn" href="#feed">Ver no Feed</a>')};
-if(!dur){aviso_('Não deu para conferir a duração','Se o vídeo tem até 30 segundos, confirme para postar. Ele precisa ser público e permitir incorporação. Você pode postar 2 vezes a cada 24 horas.','<button class="main" id="conf">Confirmo, tem até 30 s</button>');el_('conf').onclick=publicar;return}
-if(dur>LIMITE+1)return aviso_('Vídeo muito longo','O Feed aceita até 30 segundos.');
+if(!dur){aviso_('Não deu para conferir a duração','Se o vídeo tem até 60 segundos, confirme para postar. Ele precisa ser público e permitir incorporação. Você pode postar 2 vezes a cada 24 horas.','<button class="main" id="conf">Confirmo, tem até 60 s</button>');el_('conf').onclick=publicar;return}
+if(dur>LIMITE+1)return aviso_('Vídeo muito longo','O Feed aceita até 60 segundos.');
 if(recentes().length)return publicar();
 aviso_('Antes da primeira postagem do dia','Você pode postar 2 vezes a cada 24 horas. Confira o link antes de confirmar.','<button class="main" id="conf">Entendi, postar</button>');el_('conf').onclick=publicar};
 };
