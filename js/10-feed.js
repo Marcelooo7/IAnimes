@@ -36,11 +36,15 @@ telaFeed=alvo=>{feedSeries(alvo);const feed=app.querySelector('.feed'),link=app.
 const denunciar=(shot,id)=>{const b=document.createElement('button'),feito=()=>{b.innerHTML='⚑<small>Enviada</small>';b.disabled=true};b.innerHTML='⚑<small>Denunciar</small>';if(ler('denuncias')[id])feito();b.onclick=()=>{const d=ler('denuncias');d[id]=Date.now();gravar('denuncias',d);feito();avisar('Denúncia registrada')};shot.querySelector('.lado').append(b)};
 feed.querySelectorAll('.shot').forEach(el=>{if(el.querySelector('video'))el.querySelector('.info').insertAdjacentHTML('afterbegin','<small>🎬 Criador</small>');denunciar(el,el.dataset.id)});
 const io=new IntersectionObserver(es=>es.forEach(e=>{const t=e.target.querySelector('.tela');if(t){const id=e.target.dataset.yt;t.innerHTML=e.isIntersecting?`<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&playsinline=1" title="Vídeo do YouTube" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`:player(id,'Assistir');return}const v=e.target.querySelector('video');if(v)e.isIntersecting?v.play().catch(()=>{}):v.pause()}),{threshold:.5});
-[...enviados].reverse().forEach(p=>{const el=document.createElement('div');el.className='shot doyt';el.dataset.id=p.id;el.dataset.yt=p.yt;
+// Link compartilhado (#v-yt_ID): o vídeo vai no próprio endereço e abre primeiro para qualquer pessoa
+const lista=[...enviados],yt=alvo?.match(/^yt_([\w-]{11})$/)?.[1];
+if(yt){const i=lista.findIndex(p=>p.yt===yt);lista.unshift(i<0?{id:'yt_'+yt,yt,autor:'Vídeo compartilhado'}:lista.splice(i,1)[0])}
+lista.reverse().forEach(p=>{const el=document.createElement('div');el.className='shot doyt';el.dataset.id=p.id;el.dataset.yt=p.yt;
 el.innerHTML=`<div class="tela">${player(p.yt,'Assistir')}</div><div class="lado"><button data-u="like">♥<small>${curt[p.id]?1:0}</small></button><button data-u="com">💬<small>Comentar</small></button></div><div class="info"><small>${p.criador?'🎬 Criador':'👤 Usuário'}</small><h3>${esc(p.autor)}</h3></div><div class="painel" hidden><button data-u="com">Fechar</button>${listaComs(p.id)}<form class="row"><input required maxlength="300" placeholder="Escreva um comentário" aria-label="Comentário"><button class="main">Comentar</button></form></div>`;
 el.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const t=b.dataset.u;if(t==='com'){const q=el.querySelector('.painel');q.hidden=!q.hidden}else{curt[p.id]?delete curt[p.id]:curt[p.id]=Date.now();gravar('curt',curt);b.setAttribute('aria-pressed',!!curt[p.id]);b.querySelector('small').textContent=curt[p.id]?1:0}});
 el.querySelector('form').onsubmit=e=>{e.preventDefault();const i=e.target.querySelector('input');if(!logado()||!i.value.trim())return;(com[p.id]=com[p.id]||[]).unshift(novoComentario(i.value.trim()));gravar('com',com);i.value='';atualizarComs(el.querySelector('.cl'))};
+const env=document.createElement('button');env.innerHTML='↗<small>Enviar</small>';env.setAttribute('aria-label','Compartilhar');env.onclick=()=>compartilhar('yt_'+p.yt);el.querySelector('.lado').append(env);
 denunciar(el,p.id);feed.prepend(el);io.observe(el)});
 feed.scrollTop=0;
 };
-if(location.hash==='#feed'||location.hash==='#postar')render();
+if(location.hash==='#feed'||location.hash==='#postar'||location.hash.startsWith('#v-'))render();
