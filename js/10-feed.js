@@ -27,7 +27,7 @@ const bt=el_('ub'),autor=conta.nome||'Usuário',criador=ehDono();bt.disabled=tru
 const dur=await duracaoYT(yt);if(!bt.isConnected)return;bt.disabled=false;
 const publicar=()=>{if(bloqueado())return;enviados.unshift({id:'u'+Date.now(),yt,autor,criador});gravar('feedyt',{l:enviados});posts[chave]=[...recentes(),Date.now()];gravar('posts',posts);bt.disabled=true;aviso_('Postado no Feed','','<a class="btn" href="#feed">Ver no Feed</a>')};
 if(!dur){aviso_('Não deu para conferir a duração','Se o vídeo tem até 60 segundos, confirme para postar. Ele precisa ser público e permitir incorporação. Você pode postar 2 vezes a cada 24 horas.','<button class="main" id="conf">Confirmo, tem até 60 s</button>');el_('conf').onclick=publicar;return}
-if(dur>LIMITE+1)return aviso_('Vídeo muito longo','O Feed aceita até 60 segundos.');
+if(dur>LIMITE+1)return aviso_('Vídeo muito longo',`Duração lida: ${dur} s. Limite: ${LIMITE} s.`);
 if(recentes().length)return publicar();
 aviso_('Antes da primeira postagem do dia','Você pode postar 2 vezes a cada 24 horas. Confira o link antes de confirmar.','<button class="main" id="conf">Entendi, postar</button>');el_('conf').onclick=publicar};
 };
